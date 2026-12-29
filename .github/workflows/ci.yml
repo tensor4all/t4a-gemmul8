@@ -1,0 +1,21 @@
+name: Rust and upstream parity
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RIKEN-RCCS/GEMMul8
+          ref: d8d390125964c7f1c60d5f1e0e5d9656e5614852
+          path: upstream
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: python3 tools/reference.py upstream > "$RUNNER_TEMP/expected.txt"
+      - run: GEMMUL8_REFERENCE="$RUNNER_TEMP/expected.txt" cargo test --locked -- --include-ignored

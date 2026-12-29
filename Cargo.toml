@@ -1,0 +1,8 @@
+[package]
+name = "t4a-gemmul8"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Incremental Rust port of RIKEN R-CCS GEMMul8 for Tensor4all"
+repository = "https://github.com/tensor4all/t4a-gemmul8"
+publish = false
