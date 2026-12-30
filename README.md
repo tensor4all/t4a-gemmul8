@@ -30,6 +30,40 @@ GEMMUL8_REFERENCE="$upstream/expected.txt" cargo test --locked -- --include-igno
 
 The reference harness extracts the upstream C++ padding, INT8 modulus tables, grouping and workspace routines. It substitutes host types for GPU headers, uses the INT8 identity for the plane count and leaves FP8 branches uninstantiated. It exercises 8 shapes × 19 modulus counts × 8 mode combinations × 2 domains. The committed sample takes every 79th row starting at row 1, plus the last row.
 
+## CUDA fast scaling (private)
+
+The optional `cuda` feature builds the real, column-major NN input transforms for
+15 INT8 moduli, fast mode and no reuse. Rust checks both operands before
+submission. It submits A row shifts, A packing and fused B column scaling to
+one caller-owned stream. A uses its packed storage for partial sums when
+`k >= 1024`. The private wrapper requires separate input and scratch allocations
+for each operand. Keep them alive until stream completion, including after a
+launch failure. The public API still only plans workspace.
+
+Use Linux, an A100 (SM80), a C++20 host compiler, CUDA 12.9 or newer with
+cuBLAS headers, and the clean upstream checkout from Verification. CUDA 12.6
+lacks cuBLASLt declarations used by the upstream common headers. The build
+reads headers directly from that checkout and does not link libgemmul8.
+
+```sh
+export GEMMUL8_ROOT="$upstream"
+export CUDA_HOME=/usr/local/cuda-12.9  # adjust to the toolkit root
+export LD_LIBRARY_PATH="$CUDA_HOME/lib64:$CUDA_HOME/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+cargo build --locked --features cuda
+sh tools/build-oracle.sh
+cargo test --locked --features cuda --lib upstream_scaling -- --ignored --nocapture
+```
+
+Run the last command inside a GPU allocation. The standalone oracle calls
+the unmodified upstream fast dispatcher and uses upstream's rowwise
+instantiations. The test compares all 15 planes and the padded shift vectors
+byte for byte, checks guard bytes with a deliberately misaligned scratch base,
+and uses a nonblocking stream. Seven cases cover square and rectangular inputs,
+zero rows and columns, padded leading dimensions, and the 255/256/257 and
+1023/1024/1025 boundaries. On an A100 80GB PCIe with driver 580.178.04 and
+CUDA 12.9.1, all seven matched and Compute Sanitizer memcheck reported zero
+errors for the Rust test process.
+
 ## Port order
 
 1. Preserve the upstream INT8 scaling, residue conversion and reconstruction rules. Check intermediate outputs against pinned reference data before enabling a GPU path.

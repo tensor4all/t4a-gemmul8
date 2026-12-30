@@ -1,8 +1,12 @@
 #![doc = include_str!("../README.md")]
 //! INT8 GEMM planning ported from RIKEN R-CCS GEMMul8 v3.5.7 (MIT).
 //! See README.md for provenance and the exact scope of this implementation.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![deny(missing_docs)]
+
+#[cfg(any(test, feature = "cuda"))]
+#[cfg_attr(not(test), allow(dead_code))] // Private until the DGEMM caller lands.
+mod scaling;
 
 /// Scalar domain of the original double precision operands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
