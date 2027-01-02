@@ -64,6 +64,37 @@ zero rows and columns, padded leading dimensions, and the 255/256/257 and
 CUDA 12.9.1, all seven matched and Compute Sanitizer memcheck reported zero
 errors for the Rust test process.
 
+## CUDA/ROCm backend boundary
+
+This PR is CUDA-only, but the device boundary is deliberately kept narrow so a
+future ROCm build does not fork the scaling pipeline. Rust is the single owner
+of shape and stride validation, workspace sizing and layout, allocation
+contracts, and the submission order: shift A, pack A, then fused column scaling
+of B. The same Rust checks and the same scratch/guard layout must be used by
+both backends.
+
+The device backend should contain only the thin C ABI wrappers around the pinned
+GEMMul8 kernels and the genuinely device-specific build details:
+
+- nvcc versus hipcc compiler flags and target architecture;
+- CUDA versus HIP stream/error/runtime linkage;
+- device-specific intrinsics or compatibility shims.
+
+The upstream kernel sources and the wrapper logic should remain one shared
+implementation compiled by either compiler. In particular, the pinned
+src/oz2/common/self_hipify.hpp compatibility mappings are the starting point
+for sharing stream and error APIs; they should be preferred over copying the
+scaling or validation pipeline into a second backend. This PR keeps the existing
+CUDA compilation path and does not claim a working HIP build yet.
+
+The CPU-side test cases, expected packed layouts, shift-vector checks, guard
+checks, and boundary shapes should likewise remain shared. Each backend may
+invoke its corresponding upstream dispatcher, but must validate the same
+inputs and compare the same outputs. A working HIP build can therefore land as
+a follow-up by adding only the compiler/runtime backend plumbing and its
+dispatcher invocation, without duplicating the Rust validation or test
+definitions.
+
 ## Port order
 
 1. Preserve the upstream INT8 scaling, residue conversion and reconstruction rules. Check intermediate outputs against pinned reference data before enabling a GPU path.
